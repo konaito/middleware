@@ -1,4 +1,5 @@
 import type { Context } from 'hono'
+import { HTTPException } from 'hono/http-exception'
 import { bufferToFormData } from 'hono/utils/buffer'
 
 // Decide by the media type alone, like `c.req.parseBody()`, so that the two can never disagree on a body
@@ -19,10 +20,15 @@ export const getFormDataFromContext = async (ctx: Context): Promise<FormData> =>
     return cache
   }
 
-  const arrayBuffer = await ctx.req.arrayBuffer()
-  const formData = await bufferToFormData(arrayBuffer, contentType)
-
-  ctx.req.bodyCache.formData = formData
-
-  return formData
+  try {
+    const arrayBuffer = await ctx.req.arrayBuffer()
+    const formData = await bufferToFormData(arrayBuffer, contentType)
+    ctx.req.bodyCache.formData = formData
+    return formData
+  } catch (e) {
+    // Answer 400 with the same message as `hono/validator`
+    // ref: https://github.com/honojs/hono/blob/6a158d4844f42e14c3fce2e6aff4ea10f0de4cf7/src/validator/validator.ts#L99-L107
+    const reason = e instanceof Error ? e.message : String(e)
+    throw new HTTPException(400, { message: `Malformed FormData request. ${reason}` })
+  }
 }
